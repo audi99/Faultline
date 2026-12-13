@@ -18,6 +18,11 @@ try {
   })
   await p.goto('http://127.0.0.1:5173')
   await p.waitForFunction(() => window.lab?.sim?.ticks > 0)
+  await p.waitForFunction(() =>
+    ['fps', 'ups', 'snapshots', 'effective'].every(
+      (id) => parseFloat(document.getElementById(id).textContent) > 0,
+    ),
+  )
   await p.screenshot({ path: '/tmp/start.png' })
   console.log(
     await p.evaluate(() => ({

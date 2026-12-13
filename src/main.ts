@@ -26,6 +26,8 @@ import { Effects } from './effects'
 import { thumbnail } from './art'
 import { district, streets } from './city'
 import { presets } from './presets'
+import { Playback, Rates } from './playback'
+import { hz, batchSize, pendingTime } from './timing'
 import type { Hit, Request, Snapshot } from './worker'
 
 const el = (id: string) => document.getElementById(id)!
@@ -58,9 +60,7 @@ let seed = 42,
   paused = false,
   quality = 'High',
   manual = 0
-let frames = 0,
-  last = performance.now(),
-  sample = last,
+let last = performance.now(),
   fps = 60,
   acc = 0
 let buildings: Building[] = [],
@@ -68,7 +68,7 @@ let buildings: Building[] = [],
   worker: Worker,
   busy = false,
   snapshot: Snapshot | undefined
-let reuse: ArrayBuffer | undefined
+let playback: Playback, rates: Rates
 const view = new View((ray) => {
   const objects = buildings.map((b) => (b.visible ? b : b.proxy))
   const intersection = ray.intersectObjects(objects, false)[0]
@@ -96,6 +96,7 @@ debug.frustumCulled = false
 view.scene.add(streets(), debug)
 function send(steps: number, init = false) {
   busy = true
+  const reuse = playback.takeBuffer()
   const request: Request = {
     steps,
     hits,
@@ -105,17 +106,13 @@ function send(steps: number, init = false) {
   }
   if (init) request.sites = buildings.map((b) => b.site)
   worker.postMessage(request, reuse ? [reuse] : [])
-  reuse = undefined
   hits = []
 }
 function receive({ data }: MessageEvent<Snapshot>) {
   busy = false
   snapshot = data
-  const a = data.changes
-  if (data.active || data.changes.length)
-    view.renderer.shadowMap.needsUpdate = true
-  for (let i = 0; i < a.length; i += 10) buildings[a[i]].updatePart(a, i)
-  reuse = a.buffer as ArrayBuffer
+  rates.delivered(data.ticks)
+  playback.push(data)
   for (const point of data.dust) fx.dust(point)
   el('active').textContent = data.active.toLocaleString()
   el('detached').textContent = data.detached.toLocaleString()
@@ -151,7 +148,9 @@ function reset() {
   snapshot = undefined
   hits = []
   manual = acc = 0
-  reuse = undefined
+  playback = new Playback(buildings)
+  rates = new Rates(performance.now())
+  for (const id of ['ups', 'snapshots', 'effective']) el(id).textContent = '—'
   send(0, true)
 }
 function fly(value: boolean) {
@@ -258,17 +257,19 @@ function draw(now: number) {
   const delta = Math.min(0.1, (now - last) / 1000)
   last = now
   view.move(delta)
-  if (!paused) acc = Math.min(0.12, acc + delta * speed)
+  if (!paused) acc = pendingTime(acc, delta, speed)
   if (!busy) {
-    const steps = paused ? manual : Math.min(6, Math.floor(acc * 60))
+    const steps = paused ? manual : batchSize(acc)
     if (steps || hits.length || refresh) {
-      if (!paused) acc -= steps / 60
+      if (!paused) acc -= steps / hz
       manual = 0
       refresh = false
       send(steps)
-      fx.update(steps / 60)
+      fx.update(steps / hz)
     }
   }
+  if (playback.render(delta, speed, paused))
+    view.renderer.shadowMap.needsUpdate = true
   const { camera, scene, renderer } = view
   for (const b of buildings)
     b.lod(camera, quality === 'Low' ? 110 : quality === 'High' ? 132 : 193)
@@ -279,12 +280,13 @@ function draw(now: number) {
   fx.ring.quaternion.copy(camera.quaternion)
   renderer.render(scene, camera)
   camera.position.copy(pos)
-  frames++
-  if (now - sample >= 750) {
-    fps = Math.round((frames * 1000) / (now - sample))
-    sample = now
-    frames = 0
+  const sample = rates.frame(performance.now())
+  if (sample) {
+    fps = Math.round(sample.fps)
     el('fps').textContent = String(fps)
+    el('ups').textContent = sample.ups.toFixed(1) + '/s'
+    el('snapshots').textContent = sample.snapshots.toFixed(1) + '/s'
+    el('effective').textContent = sample.speed.toFixed(2) + '×'
   }
   requestAnimationFrame(draw)
 }

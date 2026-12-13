@@ -8,7 +8,9 @@
     "test": "tsx --test tests/*.test.ts",
     "smoke": "node tests/browser.mjs",
     "preview": "vite preview",
-    "benchmark": "tsx tests/benchmark.ts"
+    "benchmark": "tsx tests/benchmark.ts",
+    "benchmark:cadence": "node tests/cadence.mjs",
+    "benchmark:render": "node tests/render-profile.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

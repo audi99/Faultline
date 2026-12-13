@@ -1,7 +1,8 @@
 import R from '@dimforge/rapier3d-compat'
 import { Vector3 as V } from 'three'
 import { frame, redistribute, type Site, type Part } from './structure'
-export const dt = 1 / 60
+import { dt } from './timing'
+export { dt }
 const strength = {
   footing: Infinity,
   column: 1.35,

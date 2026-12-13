@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { frame, type Site } from './structure'
 const pose = new T.Object3D()
+const targetRotation = new T.Quaternion()
+const targetPosition = new T.Vector3()
 const palette = [
   [0xded6be, 0x415567, 0x314e62, 0x42748b],
   [0xb99476, 0x613e36, 0x975640, 0x3e4a56],
@@ -152,20 +154,34 @@ export class Building extends T.InstancedMesh<
     this.proxy.setColorAt(0, new T.Color(palette[style][3]))
     this.proxy.castShadow = this.proxy.receiveShadow = true
   }
-  updatePart(a: Float32Array, o: number) {
+  // Allocate history only for damaged buildings. An eighth float marks
+  // initialized poses so a new fragment never flies in from the origin.
+  private history?: Float32Array
+  updatePart(a: Float32Array, o: number, alpha: number) {
     const id = a[o + 1],
       i = this.order[id]
     if (a[o + 2] < 0) {
       this.changed = true
       this.frustumCulled = false
-      pose.position.fromArray(a, o + 3)
-      pose.quaternion.fromArray(a, o + 6)
+      const history = (this.history ??= new Float32Array(this.parts.length * 8))
+      const j = id * 8
+      if (alpha === 1 || !history[j + 7]) {
+        for (let k = 0; k < 7; k++) history[j + k] = a[o + 3 + k]
+        history[j + 7] = 1
+      }
+      pose.position.fromArray(history, j)
+      pose.quaternion.fromArray(history, j + 3)
+      if (alpha < 1) {
+        pose.position.lerp(targetPosition.fromArray(a, o + 3), alpha)
+        pose.quaternion.slerp(targetRotation.fromArray(a, o + 6), alpha)
+      }
       pose.scale.copy(this.parts[id].size)
       pose.updateMatrix()
       this.setMatrixAt(i, pose.matrix)
       this.instanceMatrix.needsUpdate = true
       this.boundingSphere = null
     }
+    if (this.info.getW(i) === a[o + 2]) return
     this.info.setW(i, a[o + 2])
     this.info.needsUpdate = true
   }

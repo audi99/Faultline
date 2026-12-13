@@ -25,6 +25,16 @@ One cloud CPU benchmark run used 240 steps per effect at seed 42. Timing varies 
 
 The eight-frame 1080p High probe measured 0.94 FPS, 84 draw calls and 296,716 triangles on cloud software WebGL. NVIDIA GTX 1080 Ti and i7-8700K performance is unverified. The 60 FPS target remains open.
 
+## Debris presentation · 2026-12-13
+
+[Issue #2](https://github.com/audi99/Faultline/issues/2) records the performance investigation. The user reported approximately 240 FPS on a GTX 1080 Ti and i7-8700K while debris visibly jumped. [Issue #5](https://github.com/audi99/Faultline/issues/5) tracks the presentation fix on `feature/2-debris-interpolation`, based on the unmerged sandbox branch.
+
+Previously, each worker response updated the instances once, even when it contained six fixed steps. The renderer now plays confirmed poses on a fractional tick clock. It varies presentation speed slightly to keep approximately one delivery buffered. If a response is late, the clock stops at the last confirmed pose. This introduces a small presentation delay. The worker still runs the original fixed-step simulation.
+
+Three Chromium worker probes sampled the central building at 246–250 Hz without drawing. During Cataclysm the worker delivered 28.2–33.1 snapshots/s for 52.9–55.8 ticks/s and 0.88–0.93× effective speed. The 120 ms pending-time cap was reached. Across the same packets, 86.0–87.9% of raw samples had no position change anywhere on the target building, compared with 0.6–3.7% after interpolation. Run `npm run benchmark:cadence` for this comparison. The sample rate measures the probe timer, not graphics throughput.
+
+The build, seven tests, browser interaction suite and both benchmark modes passed. At tick 240, all three presets matched the original detached totals and secondary failure counts. The [full report](https://github.com/audi99/Faultline/issues/2#issuecomment-7681125646) includes 30-second 1080p software-rendered scenarios. Target PC worker and GPU timing remains open.
+
 ## Next work
 
 Prioritize [#2](https://github.com/audi99/Faultline/issues/2) for hardware profiling and frame pacing when that machine is available. [#3](https://github.com/audi99/Faultline/issues/3) covers redundant graph allocation and is actionable on the cloud machine. Keep acceptance criteria and new measurements on the corresponding issues.

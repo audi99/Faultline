@@ -34,6 +34,19 @@ Try a localized hit at a corner in slow motion with structural integrity enabled
 
 ![Rupture paused during the browser test](docs/impact.png)
 
+## Reading the simulation counters
+
+The header shows rendered frames per second (FPS). The Simulation panel measures what the worker actually delivers over the same wall-clock interval.
+
+| Counter | Meaning |
+| --- | --- |
+| Physics ticks | Completed fixed steps per second. Expect about 60 at 1× or 6 at 0.1×. |
+| Snapshots | Worker replies per second. A reply can contain several ticks or a zero-tick refresh. |
+| Effective speed | Simulated seconds per real second, calculated as delivered ticks/s divided by 60. Compare this with the selected speed. |
+| Physics step | Time spent applying effects and stepping the simulation in the latest batch, divided by its step count (minimum one). Excludes pose packing, message transit and drawing. |
+
+At 240 FPS, 60 ticks/s and 30 snapshots/s, the browser draws roughly eight frames between pose deliveries. The renderer buffers a short history, blends positions and uses quaternion interpolation for rotation. It holds the last confirmed pose if the worker runs out of buffered data. Pause and single-step display exact completed states. The debug wireframe shows the latest authoritative colliders and can lead the smoothed meshes slightly.
+
 ## Architecture
 
 - **src/structure.ts** builds an ordered graph of footings, columns, beams, slabs, facade panels, glazing and rooftop equipment. Every fourth fixed tick, affected structures propagate simplified vertical loads downward. A column with a missing base can transfer load through neighboring intact beams. Overloaded joints accumulate damage. Failures are applied after a pass, allowing progressive and partial collapse.
@@ -41,17 +54,20 @@ Try a localized hit at a corner in slow motion with structural integrity enabled
 - **src/worker.ts** owns the physics world. The renderer sends fixed-step batches with one request in flight and recycles a transferable transform buffer. Sleeping poses are sent once. Debug geometry and intact stress values are requested on demand.
 - **src/city.ts**, **src/building.ts** and **src/view.ts** generate a seeded street grid and buildings, pack exterior instances first, substitute distant facade proxies and handle cameras, fog, lighting and shadows. Changed buildings keep their individual parts.
 - **src/presets.ts** sets radius, impulse, damage, lift, particle and smoke counts, ring color, audio gain and shake for each effect. **src/art.ts** generates textures and thumbnails. **src/effects.ts** reuses sprite pools and adjusts spawn counts with FPS and quality.
+- **src/playback.ts** keeps sparse worker buffers until their last use and tracks wall-clock counters. **src/timing.ts** shares the fixed step, six-step batch limit and 120 ms backlog cap with the benchmark.
 - **src/main.ts** coordinates input, rendering, time controls, worker lifecycle and performance counters. The physics time is worker simulation time per step, excluding drawing and message transfer.
 
 ## Verification
 
 | Command | What it checks |
 | --- | --- |
-| `npm test` | Stable and damaged frames, partial collapse, secondary damage, severed supports, sleeping and waking rubble |
+| `npm test` | Stable and damaged frames, partial collapse, secondary damage, severed supports, sleeping and waking rubble, interpolation and timing counters |
 | `npm run build` | Strict TypeScript checks and production bundling |
 | `npm run smoke` | Against the running Vite dev server on 5173, use Chromium to check WebGL errors, time controls, cameras, detonation, collisions, reset, integrity, debug and regeneration |
 | `MEASURE=1 npm run smoke` | Also sample eight frames at 1920×1080 High |
 | `npm run benchmark` | Time 240 Rapier steps per preset with the same initial seed and impact position |
+| `npm run benchmark:cadence` | Against the dev server on 5173, run a real browser worker and compare raw and interpolated instance positions for the same Cataclysm. A 4 ms timer replaces WebGL drawing to isolate worker throughput. |
+| `npm run benchmark:render` | Against a production server on 4173, run 30 seconds each of orbit-mode zoom, Pulse and Cataclysm at 1080p High. Start with `npm run build` then `npm run preview -- --port 4173 --strictPort`. |
 
 Browser checks use Playwright Core with system Chromium. Set `CHROME_PATH` if it is outside `/usr/bin/chromium`. Screenshots are written to `/tmp/start.png` and `/tmp/fire.png`. See [development notes](DEVELOPMENT.md) for measured results and the GitHub backlog.
 
