@@ -35,6 +35,12 @@ Three Chromium worker probes sampled the central building at 246–250 Hz withou
 
 The build, seven tests, browser interaction suite and both benchmark modes passed. At tick 240, all three presets matched the original detached totals and secondary failure counts. The [full report](https://github.com/audi99/Faultline/issues/2#issuecomment-7681125646) includes 30-second 1080p software-rendered scenarios. Target PC worker and GPU timing remains open.
 
+## Hardware confirmation pending · PR #6
+
+The owner reproduced residual stutter after the initial interpolation change. The old clock could jump to a newer lower bound independent of the frame duration. The candidate limits the advance, smooths clock adjustments and sends intermediate worker poses. It also coalesces matrix updates and limits shadow refreshes during motion. These changes preserve the structural and Rapier integration rules. They add buffering latency and may increase worker message volume.
+
+The [target profiling procedure](docs/profiling.md) compares those policies incrementally. The current cloud executor fails its hardware preflight. No GTX 1080 Ti timing or bottleneck conclusion has been established. Recheck GitHub and run `npm run profile:gpu` from the local PR branch before further tuning. Inspect per-object movement and trace correlations and update [#2](https://github.com/audi99/Faultline/issues/2) and [PR #6](https://github.com/audi99/Faultline/pull/6). Keep #2 and #5 open pending visually smooth motion confirmed by the owner.
+
 ## Next work
 
 Prioritize [#2](https://github.com/audi99/Faultline/issues/2) for hardware profiling and frame pacing when that machine is available. [#3](https://github.com/audi99/Faultline/issues/3) covers redundant graph allocation and is actionable on the cloud machine. Keep acceptance criteria and new measurements on the corresponding issues.

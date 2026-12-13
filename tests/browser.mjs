@@ -1,4 +1,5 @@
 import { chromium } from 'playwright-core'
+import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH || '/usr/bin/chromium',
@@ -76,6 +77,8 @@ try {
   assert.notDeepEqual(await pos(), initial)
   assert.equal(await p.evaluate(() => lab.sim.detached), 0)
   console.log('Click')
+  const file = p.waitForEvent('download')
+  await p.keyboard.press('p')
   await p.mouse.click(640, 400)
   await p.waitForFunction(() => lab.sim.detached > 0)
   await p.keyboard.press('Space')
@@ -83,6 +86,12 @@ try {
   await p.keyboard.press('Space')
   await p.waitForFunction(() => lab.sim.impacts > 0)
   console.log(await p.evaluate(() => [lab.sim.detached, lab.sim.impacts]))
+  if (await p.isVisible('#recording')) await p.keyboard.press('p')
+  const report = JSON.parse(await readFile(await (await file).path(), 'utf8'))
+  assert.ok(report.motion.summary.tracked > 0)
+  assert.ok(report.summary.packets.arrivalMs.n > 0)
+  assert.ok(report.frames.some((f) => f.uploadBytes > 0))
+  assert.ok(report.packets.every((p) => p.span <= 2))
   await p.click('#fly')
   const before = await pos()
   await p.keyboard.down('w')

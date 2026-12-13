@@ -27,6 +27,16 @@ try {
       import('/src/presets.ts'),
       import('/src/timing.ts'),
     ])
+    const { MotionCapture, distribution, runs } = await import('/src/motion.ts')
+    const tracker = new MotionCapture(),
+      samples = [],
+      arrivals = [],
+      batches = [],
+      depths = [],
+      rates = [],
+      gaps = []
+    let arrival,
+      lastPosition = 0
     const worker = new Physics()
     const sites = district(42)
     const buildings = sites.map((s) => new Building(s))
@@ -61,8 +71,12 @@ try {
       stepTimes = [],
       backlog = []
     worker.onmessage = ({ data }) => {
-      busy = false
-      rtt.push(performance.now() - sent)
+      busy = data.final === false
+      const now = performance.now()
+      if (arrival != null) arrivals.push(now - arrival)
+      arrival = now
+      if (!busy) rtt.push(now - sent)
+      tracker.watch(data.changes, samples.length, data.ticks)
       simTime += data.ms * (data.ticks - ticks)
       for (let t = ticks; t < data.ticks; t++) stepTimes.push(data.ms)
       snaps++
@@ -104,9 +118,11 @@ try {
         const steps = batchSize(acc)
         if (!busy && steps) {
           acc -= steps / hz
+          batches.push(steps)
           busy = true
           sent = performance.now()
           const reuse = playback.takeBuffer()
+          const extra = steps > 2 ? playback.takeExtra() : []
           worker.postMessage(
             {
               steps,
@@ -114,11 +130,30 @@ try {
               debug: false,
               integrity: false,
               reuse,
+              extra,
             },
-            reuse ? [reuse] : [],
+            reuse ? [reuse, ...extra] : [],
           )
         }
         playback.render(delta, 1, false)
+        const waiting =
+          playback.position === playback.confirmed &&
+          playback.position === lastPosition
+        if (ticks > 5) {
+          samples.push({
+            t: now - start,
+            waiting,
+            paused: false,
+            cursor: playback.position,
+            empty: playback.position === playback.confirmed,
+          })
+          tracker.sample(buildings, samples.length - 1)
+          depths.push(playback.depth)
+          const rate = (playback.position - lastPosition) / (delta * hz)
+          if (rates.length) gaps.push(Math.abs(rate - rates.at(-1)))
+          rates.push(rate)
+        }
+        lastPosition = playback.position
         if (ticks > 5 && ticks <= 240) {
           rawMotion.push(distance(raw, priorRaw))
           smoothMotion.push(distance(matrix, previous))
@@ -153,11 +188,24 @@ try {
       p95RoundTripMs: p95(rtt),
       p95PendingMs: p95(backlog),
       droppedSeconds: dropped,
+      individual: tracker.report(samples).summary,
+      timing: {
+        arrivals: distribution(arrivals),
+        batches: distribution(batches),
+        roundTrip: distribution(rtt),
+        depth: distribution(depths),
+        rate: distribution(rates),
+        rateChanges: distribution(gaps),
+        samples: samples.length,
+        atLimit: samples.filter((f) => f.empty).length,
+        waiting: samples.filter((f) => f.waiting).length,
+        starvation: runs(samples, (f) => f.waiting).ms,
+      },
       raw: motion(rawMotion),
       interpolated: motion(smoothMotion),
     }
   })
-  console.log(result)
+  console.log(JSON.stringify(result))
   assert.ok(result.ticks >= 240 && result.peak > 500)
   assert.ok(result.interpolated.held < result.raw.held)
 } finally {

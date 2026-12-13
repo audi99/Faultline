@@ -34,6 +34,10 @@ Try a localized hit at a corner in slow motion with structural integrity enabled
 
 ![Rupture paused during the browser test](docs/impact.png)
 
+## Recording debris stutter
+
+Press **P** before triggering an effect. Press it again to save early or wait 30 seconds for the JSON download. For a hardware-verified comparison with Chrome traces on the GTX 1080 Ti / i7-8700K, run `npm run profile:gpu` locally. See the [profiling guide](docs/profiling.md) for prerequisites, scenarios and report fields.
+
 ## Reading the simulation counters
 
 The header shows rendered frames per second (FPS). The Simulation panel measures what the worker actually delivers over the same wall-clock interval.
@@ -45,7 +49,7 @@ The header shows rendered frames per second (FPS). The Simulation panel measures
 | Effective speed | Simulated seconds per real second, calculated as delivered ticks/s divided by 60. Compare this with the selected speed. |
 | Physics step | Time spent applying effects and stepping the simulation in the latest batch, divided by its step count (minimum one). Excludes pose packing, message transit and drawing. |
 
-At 240 FPS, 60 ticks/s and 30 snapshots/s, the browser draws roughly eight frames between pose deliveries. The renderer buffers a short history, blends positions and uses quaternion interpolation for rotation. It holds the last confirmed pose if the worker runs out of buffered data. Pause and single-step display exact completed states. The debug wireframe shows the latest authoritative colliders and can lead the smoothed meshes slightly.
+At 240 FPS, 60 ticks/s and 30 snapshots/s, the browser draws roughly eight frames between pose deliveries. The worker sends intermediate poses during longer batches. The renderer buffers a short history, blends positions and uses quaternion interpolation for rotation. It holds the last confirmed pose if the worker runs out of buffered data. Pause and single-step display exact completed states. The debug wireframe shows the latest authoritative colliders and can lead the smoothed meshes slightly.
 
 ## Architecture
 
@@ -55,7 +59,7 @@ At 240 FPS, 60 ticks/s and 30 snapshots/s, the browser draws roughly eight frame
 - **src/city.ts**, **src/building.ts** and **src/view.ts** generate a seeded street grid and buildings, pack exterior instances first, substitute distant facade proxies and handle cameras, fog, lighting and shadows. Changed buildings keep their individual parts.
 - **src/presets.ts** sets radius, impulse, damage, lift, particle and smoke counts, ring color, audio gain and shake for each effect. **src/art.ts** generates textures and thumbnails. **src/effects.ts** reuses sprite pools and adjusts spawn counts with FPS and quality.
 - **src/playback.ts** keeps sparse worker buffers until their last use and tracks wall-clock counters. **src/timing.ts** shares the fixed step, six-step batch limit and 120 ms backlog cap with the benchmark.
-- **src/main.ts** coordinates input, rendering, time controls, worker lifecycle and performance counters. The physics time is worker simulation time per step, excluding drawing and message transfer.
+- **src/main.ts** coordinates input, rendering, time controls, worker lifecycle and performance counters. The physics time is worker simulation time per step in the latest packet, excluding drawing and message transfer.
 
 ## Verification
 

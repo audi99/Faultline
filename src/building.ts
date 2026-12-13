@@ -1,6 +1,10 @@
 import * as T from 'three'
+import { reduceDrawWork } from './variant'
 import { frame, type Site } from './structure'
 const pose = new T.Object3D()
+const position = new T.Vector3()
+const rotation = new T.Quaternion()
+const matrix = new T.Matrix4()
 const targetRotation = new T.Quaternion()
 const targetPosition = new T.Vector3()
 const palette = [
@@ -157,6 +161,8 @@ export class Building extends T.InstancedMesh<
   // Allocate history only for damaged buildings. An eighth float marks
   // initialized poses so a new fragment never flies in from the origin.
   private history?: Float32Array
+  private firstDirty = Infinity
+  private lastDirty = -1
   updatePart(a: Float32Array, o: number, alpha: number) {
     const id = a[o + 1],
       i = this.order[id]
@@ -169,23 +175,44 @@ export class Building extends T.InstancedMesh<
         for (let k = 0; k < 7; k++) history[j + k] = a[o + 3 + k]
         history[j + 7] = 1
       }
-      pose.position.fromArray(history, j)
-      pose.quaternion.fromArray(history, j + 3)
+      position.fromArray(history, j)
+      rotation.fromArray(history, j + 3)
       if (alpha < 1) {
-        pose.position.lerp(targetPosition.fromArray(a, o + 3), alpha)
-        pose.quaternion.slerp(targetRotation.fromArray(a, o + 6), alpha)
+        position.lerp(targetPosition.fromArray(a, o + 3), alpha)
+        rotation.slerp(targetRotation.fromArray(a, o + 6), alpha)
       }
-      pose.scale.copy(this.parts[id].size)
-      pose.updateMatrix()
-      this.setMatrixAt(i, pose.matrix)
-      this.instanceMatrix.needsUpdate = true
-      this.boundingSphere = null
+      if (reduceDrawWork)
+        this.setMatrixAt(
+          i,
+          matrix.compose(position, rotation, this.parts[id].size),
+        )
+      else {
+        pose.position.copy(position)
+        pose.quaternion.copy(rotation)
+        pose.scale.copy(this.parts[id].size)
+        pose.updateMatrix()
+        this.setMatrixAt(i, pose.matrix)
+      }
+      this.firstDirty = Math.min(this.firstDirty, i)
+      this.lastDirty = Math.max(this.lastDirty, i)
     }
     if (this.info.getW(i) === a[o + 2]) return
     this.info.setW(i, a[o + 2])
     this.info.needsUpdate = true
   }
   lod(camera: T.Camera, range: number) {
+    if (this.lastDirty >= 0) {
+      const attr = this.instanceMatrix
+      if (reduceDrawWork)
+        attr.addUpdateRange(
+          this.firstDirty * 16,
+          (this.lastDirty - this.firstDirty + 1) * 16,
+        )
+      attr.needsUpdate = true
+      this.firstDirty = Infinity
+      this.lastDirty = -1
+      this.boundingSphere = null
+    }
     const { x, z } = this.site
     this.visible =
       this.changed ||

@@ -425,3 +425,18 @@ input {
     transform: scale(0.65);
   }
 }
+#recording[hidden] {
+  display: none;
+}
+#recording {
+  position: fixed;
+  top: 85px;
+  right: var(--pad);
+  color: #ff9259;
+  z-index: 2;
+}
+#record {
+  margin-top: 16px;
+  width: 100%;
+  background: #ffffff18;
+}

@@ -2,6 +2,7 @@ import type { Snapshot } from './worker'
 import type { Building } from './building'
 
 import { hz } from './timing'
+import { boundedClock } from './variant'
 type Frame = Pick<Snapshot, 'ticks' | 'changes'>
 
 // Sparse packets are authoritative. Keep their transferred buffers until the
@@ -11,9 +12,19 @@ export class Playback {
   private committed = 0
   private cursor = 0
   private latest = 0
+  private pace = 1
   private spacing = 1
-  private spare?: ArrayBuffer
+  private spares: ArrayBuffer[] = []
   private lastDrawn = -1
+  get position() {
+    return this.cursor
+  }
+  get depth() {
+    return this.queue.length
+  }
+  get confirmed() {
+    return this.latest
+  }
   constructor(private buildings: Building[]) {}
   push(frame: Frame) {
     const span = frame.ticks - this.latest
@@ -22,36 +33,51 @@ export class Playback {
     this.queue.push(frame)
   }
   takeBuffer() {
-    const buffer = this.spare
-    this.spare = undefined
-    return buffer
+    return this.spares.pop()
+  }
+  takeExtra() {
+    return this.spares.splice(-2)
   }
   private sample({ changes: a }: Frame, alpha: number) {
     for (let o = 0; o < a.length; o += 10)
       this.buildings[a[o]].updatePart(a, o, alpha)
   }
   render(seconds: number, speed: number, paused: boolean) {
-    if (!this.queue.length) return false
-    // Hold roughly one delivery in reserve. Nudge the playback clock toward
-    // the buffered tick range, never predict beyond the last confirmed pose.
+    // Center playback on a short jitter buffer. Filter the rate rather
+    // than snapping the cursor forward on a late packet. Never extrapolate.
     const lead = this.latest - this.cursor
-    const ratio = lead / this.spacing
-    const pace = Math.min(1.15, Math.max(0.5, 1 + (ratio - 1.65) * 0.18))
-    this.cursor = paused
-      ? this.latest
-      : Math.min(
-          this.latest,
-          Math.max(
-            this.latest - Math.max(3, 2 * this.spacing),
-            this.cursor + seconds * speed * hz * pace,
-          ),
-        )
+    const target = Math.max(1.5, (4.5 + 2 * (this.spacing - 1)) * speed)
+    const desired = Math.min(1.08, Math.max(0.5, 1 + 0.09 * (lead - target)))
+    const response = 1 - Math.exp(-seconds / 0.095)
+    this.pace = paused ? 1 : this.pace + (desired - this.pace) * response
+    if (!this.queue.length) return false
+    if (paused) this.cursor = this.latest
+    else if (boundedClock)
+      this.cursor = Math.min(
+        this.latest,
+        this.cursor + seconds * speed * hz * this.pace,
+      )
+    else {
+      // PR #6 control in the local profiler only.
+      const oldPace = Math.min(
+        1.15,
+        Math.max(0.5, 1 + (lead / this.spacing - 1.65) * 0.18),
+      )
+      this.cursor = Math.min(
+        this.latest,
+        Math.max(
+          this.latest - Math.max(3, 2 * this.spacing),
+          this.cursor + seconds * speed * hz * oldPace,
+        ),
+      )
+    }
     let dirty = false
     while (this.queue.length && this.queue[0].ticks <= this.cursor) {
       const frame = this.queue.shift()!
       this.sample(frame, 1)
       this.committed = frame.ticks
-      this.spare = frame.changes.buffer as ArrayBuffer
+      if (this.spares.length < 8)
+        this.spares.push(frame.changes.buffer as ArrayBuffer)
       dirty ||= frame.changes.length > 0
     }
     const next = this.queue[0]

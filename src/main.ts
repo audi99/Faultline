@@ -1,4 +1,6 @@
 import './style.css'
+import { stage, boundedClock, partialPackets, reduceDrawWork } from './variant'
+import { Profile, download } from './profile'
 import * as T from 'three'
 import {
   createIcons,
@@ -30,6 +32,9 @@ import { Playback, Rates } from './playback'
 import { hz, batchSize, pendingTime } from './timing'
 import type { Hit, Request, Snapshot } from './worker'
 
+let recording: Profile | undefined
+let sent = 0,
+  sentSteps = 0
 const el = (id: string) => document.getElementById(id)!
 const checked = (id: string) => (el(id) as HTMLInputElement).checked
 const icons = () =>
@@ -79,6 +84,7 @@ const view = new View((ray) => {
   const point = intersection?.point ?? floor
   if (!point) return
   const p = presets[preset]
+  recording?.mark(p.name)
   hits.push({ point, preset: p })
   fx.boom(point, p, (fps < 35 ? 0.55 : 1) * (quality === 'Low' ? 0.55 : 1))
 })
@@ -99,20 +105,30 @@ function send(steps: number, init = false) {
   const reuse = playback.takeBuffer()
   const request: Request = {
     steps,
+    partialPackets,
     hits,
     integrity: integrity.value,
     debug: checked('debug'),
     reuse,
   }
   if (init) request.sites = buildings.map((b) => b.site)
-  worker.postMessage(request, reuse ? [reuse] : [])
+  sent = performance.now()
+  sentSteps = steps
+  const transfer = reuse ? [reuse] : []
+  if (partialPackets && steps > 2) {
+    request.extra = playback.takeExtra()
+    transfer.push(...request.extra)
+  }
+  worker.postMessage(request, transfer)
   hits = []
 }
 function receive({ data }: MessageEvent<Snapshot>) {
-  busy = false
+  const arrival = performance.now()
+  busy = !data.final
   snapshot = data
   rates.delivered(data.ticks)
   playback.push(data)
+  recording?.receive(data, sent, sentSteps, playback.depth, arrival)
   for (const point of data.dust) fx.dust(point)
   el('active').textContent = data.active.toLocaleString()
   el('detached').textContent = data.detached.toLocaleString()
@@ -125,8 +141,35 @@ function receive({ data }: MessageEvent<Snapshot>) {
       new T.BufferAttribute(data.lines, 3),
     )
   }
+  recording?.received(performance.now() - arrival)
 }
+function record() {
+  if (recording) {
+    const report = recording.finish()
+    recording = undefined
+    el('record').textContent = 'Record 30 s · P'
+    el('recording').hidden = true
+    download(report)
+  } else {
+    recording = new Profile(view.renderer, {
+      stage,
+      seed,
+      quality,
+      width: view.renderer.domElement.width,
+      height: view.renderer.domElement.height,
+      agent: navigator.userAgent,
+      debug: checked('debug'),
+      integrity: integrity.value,
+    })
+    el('record').textContent = 'Save capture · P'
+    el('recording').hidden = false
+  }
+  el('options').hidden = true
+}
+el('record').onclick = record
+el('recording').onclick = record
 function reset() {
+  if (recording) record()
   worker?.terminate()
   view.renderer.shadowMap.needsUpdate = true
   for (const b of buildings) {
@@ -242,6 +285,8 @@ for (const [id, name, other] of [
   }
 }
 window.addEventListener('keydown', (e) => {
+  if (e.code === 'KeyP' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey)
+    record()
   if (e.target instanceof HTMLSelectElement) return
   if (e.code === 'Space') {
     e.preventDefault()
@@ -253,7 +298,11 @@ window.addEventListener('keydown', (e) => {
 })
 icons()
 reset()
+let dirtyShadow = false,
+  shadowTime = 0,
+  priorDraw = performance.now()
 function draw(now: number) {
+  const start = performance.now()
   const delta = Math.min(0.1, (now - last) / 1000)
   last = now
   view.move(delta)
@@ -268,8 +317,22 @@ function draw(now: number) {
       fx.update(steps / hz)
     }
   }
-  if (playback.render(delta, speed, paused))
+  const poseStart = performance.now()
+  const elapsed = Math.min(0.1, (start - priorDraw) / 1000)
+  priorDraw = start
+  if (playback.render(boundedClock ? elapsed : delta, speed, paused))
+    dirtyShadow = true
+  // Interpolating at high refresh should not redraw the full shadow pass
+  // on every sample. Keep the last update pending when bodies fall asleep.
+  if (
+    dirtyShadow &&
+    (!reduceDrawWork || paused || now - shadowTime >= 1000 / 30)
+  ) {
+    dirtyShadow = false
+    shadowTime = now
     view.renderer.shadowMap.needsUpdate = true
+  }
+  const poseMs = performance.now() - poseStart
   const { camera, scene, renderer } = view
   for (const b of buildings)
     b.lod(camera, quality === 'Low' ? 110 : quality === 'High' ? 132 : 193)
@@ -278,7 +341,23 @@ function draw(now: number) {
   if (checked('shake') && !paused)
     camera.position.addScaledVector(new T.Vector3().randomDirection(), fx.shake)
   fx.ring.quaternion.copy(camera.quaternion)
+  recording?.beforeDraw()
+  const drawStart = performance.now()
   renderer.render(scene, camera)
+  if (
+    recording?.frame(
+      start,
+      drawStart,
+      poseMs,
+      playback,
+      buildings,
+      paused,
+      speed,
+      busy,
+      acc,
+    )
+  )
+    record()
   camera.position.copy(pos)
   const sample = rates.frame(performance.now())
   if (sample) {
@@ -291,7 +370,7 @@ function draw(now: number) {
   requestAnimationFrame(draw)
 }
 requestAnimationFrame(draw)
-if (import.meta.env.DEV)
+if (import.meta.env.DEV || import.meta.env.MODE === 'profile')
   Object.assign(window, {
     lab: {
       view,
