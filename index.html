@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <link rel="icon" href="data:," />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Faultline • Urban Destruction Sandbox</title>
+  </head>
+  <body>
+    <header>
+      <div class="logo">
+        <svg viewBox="0 0 48 44" fill="currentColor">
+          <path
+            d="M1 39 10 12 22 6 17 22 22 21 15 39ZM20 39 28 3 39 0 31 18 38 16 30 39ZM34 39 43 17 47 39Z"
+          /></svg
+        >FAULTLINE
+      </div>
+      <nav class="surface">
+        <span class="live"><i></i><span id="fps">—</span> FPS</span>
+        <button id="sound" title="Toggle sound">
+          <i data-lucide="volume-2"></i>
+        </button>
+        <button id="settings" title="Settings">
+          <i data-lucide="settings"></i>
+        </button>
+        <button id="help" title="Controls">
+          <i data-lucide="circle-help"></i>
+        </button>
+      </nav>
+    </header>
+    <aside class="surface">
+      <h2><i data-lucide="zap"></i>Blast preset</h2>
+      <div id="presets"></div>
+      <section>
+        <h2><i data-lucide="video"></i>Camera</h2>
+        <div class="row">
+          <button id="orbit" class="selected">
+            <i data-lucide="orbit"></i>Orbit</button
+          ><button id="fly"><i data-lucide="send"></i>Free fly</button>
+        </div>
+      </section>
+      <button id="integrity" aria-pressed="false">
+        <i data-lucide="layers"></i>Structural integrity<span
+          class="switch"
+        ></span>
+      </button>
+      <div hidden id="legend">Stable <span></span> Failing</div>
+    </aside>
+    <div id="stats" class="surface">
+      <h2><i data-lucide="activity"></i>Simulation</h2>
+      <div>Active bodies <b id="active">0</b></div>
+      <div>Detached <b id="detached">0</b></div>
+      <div>Components <b id="total">—</b></div>
+      <div>Physics <b id="ms">—</b></div>
+    </div>
+    <footer>
+      <div class="hint">
+        <i data-lucide="mouse-pointer-2"></i>Click to detonate<span></span
+        ><i data-lucide="mouse"></i><em>Drag to orbit</em>
+      </div>
+      <div class="surface bar">
+        <button id="pause" title="Pause or resume (Space)">
+          <i data-lucide="pause"></i>
+        </button>
+        <button id="step" title="Advance one frame (.)">
+          <i data-lucide="step-forward"></i>
+        </button>
+        <div class="divider"></div>
+        <div id="speeds">
+          <button>0.1×</button><button>0.5×</button
+          ><button class="selected">1×</button><button>2×</button>
+        </div>
+        <div class="divider"></div>
+        <button id="reset" title="Restore district (R)">
+          <i data-lucide="rotate-ccw"></i>Reset
+        </button>
+        <button id="regenerate" title="Generate new district">
+          <i data-lucide="shuffle"></i>Regenerate
+        </button>
+      </div>
+    </footer>
+    <div class="surface popup" hidden id="options">
+      <h2>Settings</h2>
+      <label
+        >Graphics<select id="quality">
+          <option>Low</option>
+          <option selected>High</option>
+          <option>Ultra</option>
+        </select></label
+      >
+      <label>Physics debug<input type="checkbox" id="debug" /></label>
+      <label>Statistics<input type="checkbox" id="metrics" checked /></label>
+      <label>Camera shake<input type="checkbox" id="shake" checked /></label>
+    </div>
+    <div class="surface popup" hidden id="guide">
+      <h2>Controls</h2>
+      <p>
+        Click a building or street to detonate the selected effect. Drag to
+        rotate, scroll to zoom, right-drag to pan.
+      </p>
+      <p>
+        In free fly, drag to look. Use WASD to move, Q / E for height and Shift
+        for speed.
+      </p>
+      <p>
+        Space pauses or resumes. Press . to step one frame or R to reset.
+        Regenerate creates a fresh district.
+      </p>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
