@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
@@ -24,7 +26,7 @@ try {
       (id) => parseFloat(document.getElementById(id).textContent) > 0,
     ),
   )
-  await p.screenshot({ path: '/tmp/start.png' })
+  await p.screenshot({ path: join(tmpdir(), 'start.png') })
   console.log(
     await p.evaluate(() => ({
       fps: document.getElementById('fps').textContent,
@@ -82,9 +84,14 @@ try {
   await p.mouse.click(640, 400)
   await p.waitForFunction(() => lab.sim.detached > 0)
   await p.keyboard.press('Space')
-  await p.screenshot({ path: '/tmp/fire.png' })
+  await p.screenshot({ path: join(tmpdir(), 'fire.png') })
   await p.keyboard.press('Space')
-  await p.waitForFunction(() => lab.sim.impacts > 0)
+  // Initial contacts can precede the first pair of moving display samples.
+  const resumed = await p.evaluate(() => lab.sim.ticks)
+  await p.waitForFunction(
+    (t) => lab.sim.impacts > 0 && lab.sim.ticks >= t + 12,
+    resumed,
+  )
   console.log(await p.evaluate(() => [lab.sim.detached, lab.sim.impacts]))
   if (await p.isVisible('#recording')) await p.keyboard.press('p')
   const report = JSON.parse(await readFile(await (await file).path(), 'utf8'))
@@ -105,6 +112,18 @@ try {
   await p.waitForFunction(() => lab.sim?.detached === 0)
   assert.deepEqual(await pos(), initial)
   await p.click('#integrity')
+  assert.equal(await p.evaluate(() => lab.seed), 42)
+  await p.mouse.click(640, 400)
+  await p.waitForFunction(() => {
+    const a = lab.sim.changes
+    let intact = false,
+      broken = false
+    for (let i = 2; i < a.length; i += 10) {
+      if (a[i] < 0) broken = true
+      else intact = true
+    }
+    return intact && broken
+  })
   await p.click('#settings')
   await p.check('#debug')
   await p.click('#regenerate')

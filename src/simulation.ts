@@ -36,7 +36,7 @@ export class Simulation {
   dust: V[] = []
   impacts = 0
   secondary = 0
-  constructor(sites: Site[]) {
+  constructor(private readonly district: Site[]) {
     this.world.timestep = dt
     this.world.numSolverIterations = 3
     this.world.createCollider(
@@ -46,8 +46,7 @@ export class Simulation {
         .setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS)
         .setContactForceEventThreshold(2200),
     )
-    for (const site of sites) {
-      this.sites.set(site, frame(site))
+    for (const site of district) {
       this.cells.set(this.key(site.x, site.z), site)
     }
   }
@@ -63,6 +62,8 @@ export class Simulation {
   }
   activate(site: Site) {
     if (this.active.has(site)) return
+    // Build the ordered graph only when this cell needs colliders.
+    this.sites.set(site, frame(site))
     this.active.add(site)
     this.dirty.add(site)
     for (const p of this.sites.get(site)!) {
@@ -117,12 +118,12 @@ export class Simulation {
           true,
         )
     }
-    for (const [site, parts] of this.sites) {
+    for (const site of this.district) {
       if (Math.hypot(site.x - point.x, site.z - point.z) > radius + site.n * 4)
         continue
       this.activate(site)
       this.dirty.add(site)
-      for (const p of parts) {
+      for (const p of this.sites.get(site)!) {
         if (p.broken || p.kind === 'footing') continue
         const delta = p.pos.clone().sub(point)
         const dist = new V(

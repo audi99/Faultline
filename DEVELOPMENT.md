@@ -57,6 +57,25 @@ To isolate pacing, replayed both clocks from the first frame at or after 1 s wit
 
 **Verification.** The production build, 15 tests and browser interaction suite passed. The sandbox needed a local username fallback for tsx and a writable screenshot path for the browser test. Vite still warns about bundle size. The seed-42 240-step benchmark retained Pulse, Rupture and Cataclysm detached totals of 21, 808 and 1555 and secondary counts of 1, 124 and 281. No worker, solver, contact or structural rules changed.
 
-## Next work
+## Follow-up after the first hardware pass
 
 Keep [#2](https://github.com/audi99/Faultline/issues/2) and [#5](https://github.com/audi99/Faultline/issues/5) open pending owner review of individual falling and rotating pieces. The repeat's only wait occurred in the first second. Holds outside starvation can include contacts and sub-threshold motion. In the paired adaptive capture, 259 of 497 holds crossed a changed source sample. Measure source displacement magnitude and screen visibility during a reported hitch before assigning those holds to a renderer defect. The physics worker still falls behind during heavy collapse. [#3](https://github.com/audi99/Faultline/issues/3) tracks redundant graph allocation.
+
+## District memory and rendering · 2026-12-13 · #3
+
+On the same GTX 1080 Ti and i7-8700K, ran `node tests/memory.mjs` in hardware-accelerated Chrome. The renderer now retains stable IDs and three floats per part for sizes instead of a graph of structural links. The worker builds a frame on first activation, preserving site order and collision rules. This shifts some work to first contact. The renderer still constructs one temporary frame at a time.
+
+| Seed 42 and repeated rebuilds | Before allocation change | After | Final repeat |
+| --- | ---: | ---: | ---: |
+| Initial retained page including worker (MiB) | 198.71 | 114.42 | 114.38 |
+| Initial retained main isolate (MiB) | 69.59 | 28.51 | 28.49 |
+| Sampled main isolate peak across rebuilds (MiB) | 324.11 | 120.21 | 124.29 |
+| First ready tick from navigation (ms) | 2516 | 2484 | 2690 |
+| Four same-seed resets (ms) | 507, 504, 517, 469 | 362, 395, 446, 420 | 400, 434, 428, 441 |
+| Four regenerations, seeds 43–46 (ms) | 472, 474, 537, 458 | 433, 603, 864, 455 | 412, 400, 471, 437 |
+
+The initial comparison used the same in-progress visuals. The final repeat also includes foliage, skyline and surface changes. Retained page memory dropped about 42%. Startup and regeneration varied. See [measurement scope](docs/profiling.md#district-memory). A new test moves debris into a previously inactive cell and checks that the site activates once and remains hittable. The Chrome interaction check verifies intact and detached integrity data on the original seed after reset. It waits for motion after resuming so contacts alone cannot end the recording. Two passes, 16 automated tests and the build passed. The 240-step detached, contact and secondary counts matched the previous run for all three presets.
+
+The district now uses view-dependent glass, procedural weathering, cracks on detached glazing, a cloud layer and a distant skyline. Reflections trace up to four neighbouring blocks, omit damaged sites and approximate roofs. Interiors and cracks are shading details. Whole components retain their original collision shapes. Dust has a dedicated reserve for secondary contacts and advances with displayed ticks.
+
+The owner reported drastically improved stutter after d383ad3. A fresh 30 s 1080p High Cataclysm on this revision reached 238.2 FPS, 4.31 ms p95 frame interval, 4.03 ms p95 GPU time and 0.970× simulation speed. One 17.8 ms wait occurred in the first second. None of 280 recorded holds overlapped starvation. This is one run, with different workload timing. It does not establish a throughput gain. The profiler now rejects unexpected impacts after a run with extra clicks was excluded. Keep #2 and #5 open for explicit owner confirmation.

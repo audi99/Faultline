@@ -56,7 +56,8 @@ At 240 FPS, 60 ticks/s and 30 snapshots/s, the browser draws roughly eight frame
 - **src/structure.ts** builds an ordered graph of footings, columns, beams, slabs, facade panels, glazing and rooftop equipment. Every fourth fixed tick, affected structures propagate simplified vertical loads downward. A column with a missing base can transfer load through neighboring intact beams. Overloaded joints accumulate damage. Failures are applied after a pass, allowing progressive and partial collapse.
 - **src/simulation.ts** advances Rapier at 60 Hz. Static cuboid colliders are created when a site is hit or moving debris enters its grid cell. Detached parts gain dynamic bodies with shape-derived mass and inertia. Contact impulses can damage intact pieces. Rubble sleeps in place and subsequent effects can wake it.
 - **src/worker.ts** owns the physics world. The renderer sends fixed-step batches with one request in flight and recycles a transferable transform buffer. Sleeping poses are sent once. Debug geometry and intact stress values are requested on demand.
-- **src/city.ts**, **src/building.ts** and **src/view.ts** generate a seeded street grid and buildings, pack exterior instances first, substitute distant facade proxies and handle cameras, fog, lighting and shadows. Changed buildings keep their individual parts.
+- **src/city.ts**, **src/building.ts** and **src/view.ts** generate a seeded street grid and buildings, pack exterior instances first, substitute distant facade proxies and handle cameras, fog, lighting and shadows. The renderer keeps packed dimensions and stable part IDs, then discards the structural links. Changed buildings keep their individual parts. The worker builds each graph when its site first activates.
+- **src/surfaces.ts** approximates glass reflections from neighbouring building heights and adds surface wear, recessed blinds and cracks. A damaged building leaves the reflection map on its first detachment. **src/sky.ts** draws a distant skyline and cloud layer. These are visual approximations.
 - **src/presets.ts** sets radius, impulse, damage, lift, particle and smoke counts, ring color, audio gain and shake for each effect. **src/art.ts** generates textures and thumbnails. **src/effects.ts** reuses sprite pools and adjusts spawn counts with FPS and quality.
 - **src/playback.ts** keeps sparse worker buffers until their last use and tracks wall-clock counters. **src/timing.ts** shares the fixed step, six-step batch limit and 120 ms backlog cap with the benchmark.
 - **src/main.ts** coordinates input, rendering, time controls, worker lifecycle and performance counters. The physics time is worker simulation time per step in the latest packet, excluding drawing and message transfer.
@@ -71,9 +72,10 @@ At 240 FPS, 60 ticks/s and 30 snapshots/s, the browser draws roughly eight frame
 | `MEASURE=1 npm run smoke` | Also sample eight frames at 1920×1080 High |
 | `npm run benchmark` | Time 240 Rapier steps per preset with the same initial seed and impact position |
 | `npm run benchmark:cadence` | Against the dev server on 5173, run a real browser worker and compare raw and interpolated instance positions for the same Cataclysm. A 4 ms timer replaces WebGL drawing to isolate worker throughput. |
+| `node tests/memory.mjs` | On the target GPU with Chrome, measure first ready time, retained page memory, sampled main heap peak and repeated reset and regeneration times |
 | `npm run benchmark:render` | Against a production server on 4173, run 30 seconds each of orbit-mode zoom, Pulse and Cataclysm at 1080p High. Start with `npm run build` then `npm run preview -- --port 4173 --strictPort`. |
 
-Browser checks use Playwright Core with system Chromium. Set `CHROME_PATH` if it is outside `/usr/bin/chromium`. Screenshots are written to `/tmp/start.png` and `/tmp/fire.png`. See [development notes](DEVELOPMENT.md) for measured results and the GitHub backlog.
+Browser checks use Playwright Core with system Chromium. Set `CHROME_PATH` if it is outside `/usr/bin/chromium`. The smoke test writes start.png and fire.png in the system temporary directory. See [development notes](DEVELOPMENT.md) for measured results and the GitHub backlog.
 
 ## Known limits
 

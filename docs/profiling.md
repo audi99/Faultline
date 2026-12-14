@@ -25,7 +25,7 @@ Each case uses a fresh page, seed 42, High, a 1920×1080 drawing buffer, 1× spe
 | render | Compose matrices directly, mark dirty ranges and schedule dynamic shadow updates up to 30 Hz |
 | adaptive | Estimate worker capacity, protect buffered motion on slow frames and prepare effect shaders and textures at startup |
 
-Run `npm run profile:gpu -- --compare` for just the render and adaptive Cataclysm pair or `npm run profile:gpu -- --current` for all three adaptive scenarios. The render stage is the policy shipped at b28b8cd. The baseline stage predates that policy. Use the same conditions for comparisons. Check the first impact separately from sustained collapse. A shader warmup moves work to startup, outside the timed interval.
+Run `npm run profile:gpu -- --compare` for just the render and adaptive Cataclysm pair or `npm run profile:gpu -- --current` for all three adaptive scenarios. Use `npm run profile:gpu -- --collapse` for a single adaptive Cataclysm run. Captures with unexpected impacts fail validation and are excluded from comparison.json. The render stage is the policy shipped at b28b8cd. The baseline stage predates that policy. Use the same conditions for comparisons. Check the first impact separately from sustained collapse. A shader warmup moves work to startup, outside the timed interval.
 
 All stages share the recorder, buffer recycling and current worker serialization. The baseline recreates the earlier presentation policies. Each stage runs Cataclysm at the same screen point. The final stage also runs Pulse and an idle orbit. The simulation still makes one request at a time and runs up to six unchanged 1/60 s steps per request.
 
@@ -45,3 +45,9 @@ Automated runs write to a timestamped folder under `profiles/`. It is git-ignore
 - `cpu` samples system utilization and browser process CPU seconds per elapsed second (equivalent busy cores). `gc` uses trace timestamps relative to the browser mark, with thread names where available. Compare the frame timeline and the trace before attributing a stall to GC. Heap size alone does not identify GC.
 
 Capture overhead, Chrome's refresh cap, worker scheduling and presentation delay affect comparisons. Watch for a slow worker, motion stalled despite available packets, main-thread pauses and GPU stalls separately. Record the actual GPU, driver, browser, scenario and observed artifact with any conclusions.
+
+## District memory
+
+Run `node tests/memory.mjs` with system Chrome on the same target GPU. The script starts an isolated profile build in headless Chrome with WebGL acceleration and uses the first completed worker tick as a proxy for readiness. The first measurement includes navigation and startup. Button timings run from click dispatch to a fresh completed tick. Four resets rebuild seed 42 and four regenerations visit seeds 43–46.
+
+The page estimate uses Chrome's measureUserAgentSpecificMemory after collection and includes workers. The 25 ms samples of the main isolate sum used heap and backing storage. Report their maximum separately from the retained page estimate. Sampling can miss brief spikes and does not represent total process memory or VRAM. Compare on the same Chrome version. The browser flags request eager measurements for this test only.

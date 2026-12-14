@@ -44,13 +44,15 @@ try {
   const system = await browser.newBrowserCDPSession()
   const results = []
   const compare = process.argv.includes('--compare')
-  const stages = process.argv.includes('--current')
-    ? ['adaptive']
-    : compare
-      ? ['render', 'adaptive']
-      : ['baseline', 'clock', 'packets', 'render', 'adaptive']
+  const collapse = process.argv.includes('--collapse')
+  const stages =
+    collapse || process.argv.includes('--current')
+      ? ['adaptive']
+      : compare
+        ? ['render', 'adaptive']
+        : ['baseline', 'clock', 'packets', 'render', 'adaptive']
   for (const stage of stages) {
-    for (const scenario of stage === 'adaptive' && !compare
+    for (const scenario of stage === 'adaptive' && !compare && !collapse
       ? ['Cataclysm', 'Pulse', 'Orbit']
       : ['Cataclysm']) {
       const label = stage + '-' + scenario
@@ -64,6 +66,15 @@ try {
       page.on('pageerror', (e) => errors.push(e.message))
       await page.goto(base + '?stage=' + stage)
       await page.waitForFunction(() => window.lab?.sim?.ticks > 120)
+      await page.evaluate((label) => {
+        document.title = 'Benchmark in progress - ' + label
+        const notice = document.createElement('div')
+        notice.textContent =
+          label + ' · Automated test · Please leave controls untouched'
+        notice.style.cssText =
+          'position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#141923;color:white;padding:10px 18px;z-index:100;pointer-events:none'
+        document.body.append(notice)
+      }, label)
       const renderer = await page.evaluate(() => {
         const gl = lab.view.renderer.getContext()
         const info = gl.getExtension('WEBGL_debug_renderer_info')
@@ -86,6 +97,11 @@ try {
       assert.equal(capture.settings.width, 1920)
       assert.equal(capture.settings.height, 1080)
       assert.ok(capture.summary.duration >= 30)
+      assert.deepEqual(
+        capture.events.map(({ event }) => event),
+        scenario === 'Orbit' ? [] : [scenario],
+        'Unexpected impact count or preset. Leave the window untouched and repeat this capture.',
+      )
       if (scenario === 'Cataclysm')
         assert.ok(capture.packets.some((p) => p.active > 500))
       assert.deepEqual(errors, [])
@@ -172,16 +188,14 @@ async function trace(page, system, path, scenario) {
       document.getElementById('record').click()
       if (name === 'Orbit') lab.view.controls.autoRotate = true
       else
-        document
-          .querySelector('body>canvas')
-          .dispatchEvent(
-            new PointerEvent('pointerup', {
-              clientX: 960,
-              clientY: 540,
-              pointerId: 1,
-              pointerType: 'mouse',
-            }),
-          )
+        document.querySelector('body>canvas').dispatchEvent(
+          new PointerEvent('pointerup', {
+            clientX: 960,
+            clientY: 540,
+            pointerId: 1,
+            pointerType: 'mouse',
+          }),
+        )
     }, scenario)
     download = await file
   } finally {

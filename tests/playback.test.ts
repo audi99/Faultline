@@ -1,3 +1,4 @@
+import { frame } from '../src/structure'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Matrix4, Vector3, Quaternion } from 'three'
@@ -7,7 +8,7 @@ import { Playback, Rates } from '../src/playback'
 function rig() {
   const building = new Building({ x: 0, z: 0, n: 3, floors: 4, style: 0 })
   const playback = new Playback([building])
-  const id = building.parts.findIndex((p) => p.kind === 'glass')
+  const id = frame(building.site).findIndex((p) => p.kind === 'glass')
   function send(ticks: number, x: number, angle = 0, ms = 0) {
     const changes = new Float32Array([
       0,

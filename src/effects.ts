@@ -1,6 +1,10 @@
 import * as T from 'three'
 import { plume } from './art'
 import type { Preset } from './presets'
+// Separate dust reserves keep the main cloud alive during a contact burst.
+const contactStart = 90
+const starts = [0, 155, 265]
+const ends = [contactStart, 265, 525]
 const rand = () => Math.random() - 0.5
 const direction = () => new T.Vector3(rand(), rand(), rand()).normalize()
 export class Effects {
@@ -19,8 +23,8 @@ export class Effects {
   )
   radius = 0
   age = 10
-  pool = Array.from({ length: 460 }, (_, i) => {
-    const type = i < 90 ? 0 : i < 200 ? 1 : 2
+  pool = Array.from({ length: ends[2] }, (_, i) => {
+    const type = i < starts[1] ? 0 : i < starts[2] ? 1 : 2
     const sprite = new T.Sprite(
       new T.SpriteMaterial({
         depthWrite: false,
@@ -31,7 +35,8 @@ export class Effects {
     sprite.visible = false
     return { type, sprite, v: new T.Vector3(), age: 0, life: 0, size: 0 }
   })
-  cursor = [0, 90, 200]
+  cursor = [...starts]
+  private contact = contactStart
   constructor(scene: T.Scene) {
     const maps = [
       new T.CanvasTexture(plume(31, false)),
@@ -63,22 +68,24 @@ export class Effects {
     v: T.Vector3,
     size: number,
     life: number,
+    contact = false,
   ) {
-    const p = this.pool[this.cursor[type]++]
-    if (this.cursor[type] === [90, 200, 460][type])
-      this.cursor[type] = [0, 90, 200][type]
+    const p = this.pool[contact ? this.contact++ : this.cursor[type]++]
+    if (this.contact === starts[1]) this.contact = contactStart
+    if (this.cursor[type] === ends[type]) this.cursor[type] = starts[type]
     p.sprite.visible = true
     p.sprite.position.copy(point)
+    p.sprite.material.opacity = 0
     p.v.copy(v)
     p.size = size
     p.life = life
     p.age = 0
     p.sprite.material.rotation = rand() * 6
     if (!type)
-      p.sprite.material.color.set(Math.random() < 0.45 ? 0x575256 : 0xb9a995)
+      p.sprite.material.color.set(Math.random() < 0.45 ? 0x736a60 : 0xc7b9a1)
   }
   dust(point: T.Vector3) {
-    this.spawn(0, point, direction().setY(1).multiplyScalar(2), 4, 2.3)
+    this.spawn(0, point, direction().setY(1).multiplyScalar(2), 7, 2.8, true)
   }
   boom(point: T.Vector3, p: Preset, density: number) {
     this.radius = p.radius
@@ -112,7 +119,7 @@ export class Effects {
           .clone()
           .multiplyScalar(0.52)
           .add(new T.Vector3(0, 3, 0)),
-        p.radius * (0.58 + Math.random()),
+        p.radius * (0.68 + Math.random()),
         3.75 + rand() * 2,
       )
     }
@@ -148,7 +155,7 @@ export class Effects {
     this.shake *= Math.exp(-dt * 6)
     this.ring.visible = this.age < 0.58
     this.ring.scale.setScalar(this.radius * this.age * 3.7)
-    this.ring.material.opacity = Math.max(0, 0.8 - this.age * 1.45)
+    this.ring.material.opacity = Math.max(0, 0.19 - this.age * 0.75)
     for (const p of this.pool) {
       if (!p.sprite.visible) continue
       const t = (p.age += dt) / p.life
@@ -159,10 +166,10 @@ export class Effects {
       p.sprite.position.addScaledVector(p.v, dt)
       p.v.multiplyScalar(Math.exp(-dt * (p.type === 2 ? 0.56 : 1.35)))
       p.v.y += dt * (p.type === 2 ? -18 : 2)
-      const size = p.size * (p.type === 2 ? 1 : 0.35 + t * 1.25)
+      const size = p.size * (p.type === 2 ? 1 : 0.43 + t * 1.55)
       p.sprite.scale.set(size, p.type === 2 ? size * 4 : size, 1)
       p.sprite.material.opacity =
-        p.type === 0 ? Math.min(0.73, t * 6) * (1 - t) : 1 - t * t
+        p.type === 0 ? Math.min(0.56, t * 5) * (1 - t) : 1 - t * t
     }
   }
 }

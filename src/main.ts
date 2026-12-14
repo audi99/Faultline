@@ -1,3 +1,4 @@
+import { mapDistrict } from './surfaces'
 import './style.css'
 import {
   stage,
@@ -183,10 +184,12 @@ function reset() {
     view.scene.remove(b, b.proxy)
     b.destroy()
   }
-  buildings = district(seed).map((site) => new Building(site))
+  const sites = district(seed)
+  mapDistrict(sites)
+  buildings = sites.map((site) => new Building(site))
   for (const b of buildings) view.scene.add(b, b.proxy)
   el('total').textContent = buildings
-    .reduce((n, b) => n + b.parts.length, 0)
+    .reduce((n, b) => n + b.order.length, 0)
     .toLocaleString()
   worker = new Worker(new URL('./worker.ts', import.meta.url), {
     type: 'module',
@@ -321,14 +324,18 @@ function draw(now: number) {
       manual = 0
       refresh = false
       send(steps)
-      fx.update(steps / hz)
+      if (paused) fx.update(steps / hz)
     }
   }
   const poseStart = performance.now()
   const elapsed = Math.min(0.1, (start - priorDraw) / 1000)
   priorDraw = start
+  const priorTick = playback.position
   if (playback.render(boundedClock ? elapsed : delta, speed, paused))
     dirtyShadow = true
+  // Advance dust with the displayed poses instead of whole worker batches.
+  if (!paused && playback.position > priorTick)
+    fx.update((playback.position - priorTick) / hz)
   // Interpolating at high refresh should not redraw the full shadow pass
   // on every sample. Keep the last update pending when bodies fall asleep.
   if (
