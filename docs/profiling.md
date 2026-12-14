@@ -15,7 +15,7 @@ npm run profile:gpu
 
 The command checks the CPU and driver, builds an isolated profile bundle, starts a loopback preview and opens a visible browser. It checks the renderer string of the app's actual WebGL 2 context and Chromium hardware status on every run. It aborts on a missing or mismatched device, including software fallback. A driver listing alone cannot verify the active renderer.
 
-Each case uses a fresh page, seed 42, High, a 1920×1080 drawing buffer, 1× speed, disabled shake and over 120 ticks of warmup. Watch the upper facade and individual rotating pieces after the center hit. Keep your hands off the controls during the six automated 30-second captures. Repeat the command to distinguish a stable effect from run-to-run noise.
+Each case uses a fresh page, seed 42, High, a 1920×1080 drawing buffer, 1× speed, disabled shake and over 120 ticks of warmup. Watch the upper facade and individual rotating pieces after the center hit. Keep your hands off the controls during the seven automated 30-second captures. Repeat the command to distinguish a stable effect from run-to-run noise.
 
 | Stage | Cumulative policy |
 | --- | --- |
@@ -23,6 +23,9 @@ Each case uses a fresh page, seed 42, High, a 1920×1080 drawing buffer, 1× spe
 | clock | Bounded playback rate, wall-clock presentation delta and smoothed buffer correction |
 | packets | Send confirmed poses every two steps or at batch completion |
 | render | Compose matrices directly, mark dirty ranges and schedule dynamic shadow updates up to 30 Hz |
+| adaptive | Estimate worker capacity, protect buffered motion on slow frames and prepare effect shaders and textures at startup |
+
+Run `npm run profile:gpu -- --compare` for just the render and adaptive Cataclysm pair or `npm run profile:gpu -- --current` for all three adaptive scenarios. The render stage is the policy shipped at b28b8cd. The baseline stage predates that policy. Use the same conditions for comparisons. Check the first impact separately from sustained collapse. A shader warmup moves work to startup, outside the timed interval.
 
 All stages share the recorder, buffer recycling and current worker serialization. The baseline recreates the earlier presentation policies. Each stage runs Cataclysm at the same screen point. The final stage also runs Pulse and an idle orbit. The simulation still makes one request at a time and runs up to six unchanged 1/60 s steps per request.
 

@@ -8,7 +8,7 @@ function rig() {
   const building = new Building({ x: 0, z: 0, n: 3, floors: 4, style: 0 })
   const playback = new Playback([building])
   const id = building.parts.findIndex((p) => p.kind === 'glass')
-  function send(ticks: number, x: number, angle = 0) {
+  function send(ticks: number, x: number, angle = 0, ms = 0) {
     const changes = new Float32Array([
       0,
       id,
@@ -21,7 +21,7 @@ function rig() {
       0,
       Math.cos(angle / 2),
     ])
-    playback.push({ changes, ticks })
+    playback.push({ changes, ticks, ms })
     return changes.buffer
   }
   function read() {
@@ -105,4 +105,53 @@ test('240 Hz presentation produces distinct intermediate positions at 60 Hz and 
     }
     assert.ok(positions.size > 180)
   }
+})
+
+test('a slow draw and sustained two-tick deliveries leave moving poses at 240 Hz', () => {
+  const { playback, read, send } = rig()
+  let tick = 0
+  for (let i = 0; i < 480; i++) {
+    if (i % 4 === 0) send(++tick, tick)
+    playback.render(1 / 240, 1, false)
+  }
+  const before = playback.position
+  playback.render(0.051, 1, false)
+  assert.ok(playback.position - before <= 1.08)
+  // 30 ticks/s under load. Each confirmed pose is two ticks ahead.
+  for (let i = 0; i < 480; i++) {
+    if (i % 16 === 0) {
+      tick += 2
+      send(tick, tick, 0, 1000 / 30)
+    }
+    const prev = read().x
+    playback.render(1 / 240, 1, false)
+    assert.ok(read().x > prev && read().x <= tick)
+  }
+  assert.ok(tick - playback.position < 8)
+  // The clock must still reach the last pose if the worker stops entirely.
+  for (let i = 0; i < 240; i++) playback.render(1 / 240, 1, false)
+  assert.equal(read().x, tick)
+})
+
+test('sustained 30 Hz draws keep up with 60 Hz simulation after a refresh change', () => {
+  const { playback, send } = rig()
+  let tick = 0
+  for (let i = 0; i < 240; i++) {
+    if (i % 4 === 0) send(++tick, tick)
+    playback.render(1 / 240, 1, false)
+  }
+  for (let i = 0; i < 300; i++) {
+    tick += 2
+    send(tick, tick)
+    playback.render(1 / 30, 1, false)
+    assert.ok(playback.position <= tick)
+    assert.ok(tick - playback.position < 12)
+  }
+  const before = playback.position
+  for (let i = 0; i < 30; i++) {
+    tick += 2
+    send(tick, tick)
+    playback.render(1 / 30, 1, false)
+  }
+  assert.ok(Math.abs(playback.position - before - 60) < 0.1)
 })

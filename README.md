@@ -49,7 +49,7 @@ The header shows rendered frames per second (FPS). The Simulation panel measures
 | Effective speed | Simulated seconds per real second, calculated as delivered ticks/s divided by 60. Compare this with the selected speed. |
 | Physics step | Time spent applying effects and stepping the simulation in the latest batch, divided by its step count (minimum one). Excludes pose packing, message transit and drawing. |
 
-At 240 FPS, 60 ticks/s and 30 snapshots/s, the browser draws roughly eight frames between pose deliveries. The worker sends intermediate poses during longer batches. The renderer buffers a short history, blends positions and uses quaternion interpolation for rotation. It holds the last confirmed pose if the worker runs out of buffered data. Pause and single-step display exact completed states. The debug wireframe shows the latest authoritative colliders and can lead the smoothed meshes slightly.
+At 240 FPS, 60 ticks/s and 30 snapshots/s, the browser draws roughly eight frames between pose deliveries. The worker sends intermediate poses during longer batches. The renderer buffers a short history, blends positions and uses quaternion interpolation for rotation. It uses recent physics and packing times to ease playback down under load. A single expensive draw consumes less of the buffered motion, and sustained slow rendering still advances the clock. It holds the last confirmed pose if the worker runs out of buffered data. Pause and single-step display exact completed states. The debug wireframe shows the latest authoritative colliders and can lead the smoothed meshes slightly.
 
 ## Architecture
 

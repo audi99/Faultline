@@ -47,6 +47,16 @@ export class Effects {
     scene.add(this.light, this.ring)
     this.ring.visible = false
   }
+  // Prepare one material per sprite type before the first impact. Compiling
+  // a hidden object doesn't draw it or change the particle pool.
+  prepare(renderer: T.WebGLRenderer, camera: T.Camera, scene: T.Scene) {
+    renderer.compile(this.ring, camera, scene)
+    for (const i of this.cursor) {
+      const { sprite } = this.pool[i]
+      if (sprite.material.map) renderer.initTexture(sprite.material.map)
+      renderer.compile(sprite, camera, scene)
+    }
+  }
   spawn(
     type: number,
     point: T.Vector3,

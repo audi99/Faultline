@@ -43,8 +43,14 @@ try {
       )
   const system = await browser.newBrowserCDPSession()
   const results = []
-  for (const stage of ['baseline', 'clock', 'packets', 'render']) {
-    for (const scenario of stage === 'render'
+  const compare = process.argv.includes('--compare')
+  const stages = process.argv.includes('--current')
+    ? ['adaptive']
+    : compare
+      ? ['render', 'adaptive']
+      : ['baseline', 'clock', 'packets', 'render', 'adaptive']
+  for (const stage of stages) {
+    for (const scenario of stage === 'adaptive' && !compare
       ? ['Cataclysm', 'Pulse', 'Orbit']
       : ['Cataclysm']) {
       const label = stage + '-' + scenario

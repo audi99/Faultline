@@ -35,12 +35,28 @@ Three Chromium worker probes sampled the central building at 246–250 Hz withou
 
 The build, seven tests, browser interaction suite and both benchmark modes passed. At tick 240, all three presets matched the original detached totals and secondary failure counts. The [full report](https://github.com/audi99/Faultline/issues/2#issuecomment-7681125646) includes 30-second 1080p software-rendered scenarios. Target PC worker and GPU timing remains open.
 
-## Hardware confirmation pending · PR #6
+## Target PC measurements · 2026-12-13 · PR #6
 
-The owner reproduced residual stutter after the initial interpolation change. The old clock could jump to a newer lower bound independent of the frame duration. The candidate limits the advance, smooths clock adjustments and sends intermediate worker poses. It also coalesces matrix updates and limits shadow refreshes during motion. These changes preserve the structural and Rapier integration rules. They add buffering latency and may increase worker message volume.
+Windows, i7-8700K, GTX 1080 Ti (566.03), Chrome 158.0.8127.108, Node 26.15.0. The app reported NVIDIA ANGLE D3D11 and Chromium reported accelerated WebGL. Each [profile](docs/profiling.md) used seed 42, 1920×1080 High, 1×, shake off, more than 120 warmup ticks and 30 seconds with tracing. GPU times come from disjoint timer queries. Local traces stay under profiles/.
 
-The [target profiling procedure](docs/profiling.md) compares those policies incrementally. The current cloud executor fails its hardware preflight. No GTX 1080 Ti timing or bottleneck conclusion has been established. Recheck GitHub and run `npm run profile:gpu` from the local PR branch before further tuning. Inspect per-object movement and trace correlations and update [#2](https://github.com/audi99/Faultline/issues/2) and [PR #6](https://github.com/audi99/Faultline/pull/6). Keep #2 and #5 open pending visually smooth motion confirmed by the owner.
+| Scenario and policy | FPS | Frame median / p95 ms | GPU p95 ms | Speed | Peak active | Total wait ms | Object holds overlapping waits / all |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cataclysm, earlier baseline | 236.8 | 4.17 / 4.28 | 4.14 | 0.883× | 1474 | 2159.9 | 960 / 1156 |
+| Cataclysm, b28b8cd initial | 238.5 | 4.17 / 4.26 | 4.00 | 0.944× | 1502 | 30.9 | 0 / 354 |
+| Cataclysm, paired b28b8cd policy | 237.0 | 4.17 / 4.28 | 5.06 | 0.875× | 1474 | 404.2 | 432 / 729 |
+| Cataclysm, paired adaptive | 238.4 | 4.17 / 4.31 | 4.96 | 0.871× | 1501 | 0 | 0 / 497 |
+| Cataclysm, adaptive repeat | 237.5 | 4.17 / 4.30 | 5.18 | 0.850× | 1502 | 25.6 | 0 / 560 |
+| Pulse, adaptive | 239.2 | 4.17 / 4.26 | 5.15 | 1.000× | 24 | 0.0 | 0 / 142 |
+| Orbit, adaptive | 239.5 | 4.17 / 4.32 | 4.96 | 1.000× | 0 | 0.0 | 0 / 0 |
+
+**Where time went.** The paired control spent 3.71 s at the 120 ms backlog cap. The longest 188.4 ms delivery interval included 185.0 ms of physics and 1.9 ms packing. Worker step p95 was 26.85 ms against 16.67 ms available. Main callback p95 was 2.87 ms. No worker GC overlapped the 16 waits and one main GC of 1.44 ms touched a wait. Individual GPU spikes and first-use setup matter at impact. The earlier trace showed a 48 ms animation callback overlapping a 78 ms worker message. Sustained stalls came from consuming confirmed poses faster than physics could produce them. Even the updated clock cannot restore real-time simulation throughput.
+
+**Changes and tradeoffs.** The clock estimates capacity from worker step and packing cost, slows sooner as the reserve falls, and limits consumption on an isolated long draw. It follows sustained low refresh rates. Effect material compilation and texture initialization move to startup. First callback time in the pair fell from 77.8 to 25.0 ms (23.5 ms on repeat). Mean confirmed lead rose from 4.23 to 5.01 ticks in the pair. This adds presentation delay. The median across 32 pieces of each piece's p95 frame-to-frame speed change fell from 0.22 to 0.16 world units/s. Different hit ticks, contact histories and machine load limit comparisons.
+
+To isolate pacing, replayed both clocks from the first frame at or after 1 s with identical cursor, confirmed tick, rate, 240 Hz initial frame estimate and recorded delivery times, step costs and draw deltas. On the paired control stream, waits fell from 78 frames (331.5 ms) to one (3.8 ms). On the paired adaptive stream they fell from 18 frames (75.7 ms) to zero. The initial b28b8cd stream already had no waits in this interval. This replay tests timing only. In live runs the earlier adaptive prototype still waited 73.1 ms at impact, prompting the warmup and reserve changes.
+
+**Verification.** The production build, 15 tests and browser interaction suite passed. The sandbox needed a local username fallback for tsx and a writable screenshot path for the browser test. Vite still warns about bundle size. The seed-42 240-step benchmark retained Pulse, Rupture and Cataclysm detached totals of 21, 808 and 1555 and secondary counts of 1, 124 and 281. No worker, solver, contact or structural rules changed.
 
 ## Next work
 
-Prioritize [#2](https://github.com/audi99/Faultline/issues/2) for hardware profiling and frame pacing when that machine is available. [#3](https://github.com/audi99/Faultline/issues/3) covers redundant graph allocation and is actionable on the cloud machine. Keep acceptance criteria and new measurements on the corresponding issues.
+Keep [#2](https://github.com/audi99/Faultline/issues/2) and [#5](https://github.com/audi99/Faultline/issues/5) open pending owner review of individual falling and rotating pieces. The repeat's only wait occurred in the first second. Holds outside starvation can include contacts and sub-threshold motion. In the paired adaptive capture, 259 of 497 holds crossed a changed source sample. Measure source displacement magnitude and screen visibility during a reported hitch before assigning those holds to a renderer defect. The physics worker still falls behind during heavy collapse. [#3](https://github.com/audi99/Faultline/issues/3) tracks redundant graph allocation.

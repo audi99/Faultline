@@ -1,5 +1,11 @@
 import './style.css'
-import { stage, boundedClock, partialPackets, reduceDrawWork } from './variant'
+import {
+  stage,
+  adaptiveClock,
+  boundedClock,
+  partialPackets,
+  reduceDrawWork,
+} from './variant'
 import { Profile, download } from './profile'
 import * as T from 'three'
 import {
@@ -89,6 +95,7 @@ const view = new View((ray) => {
   fx.boom(point, p, (fps < 35 ? 0.55 : 1) * (quality === 'Low' ? 0.55 : 1))
 })
 const fx = new Effects(view.scene)
+if (adaptiveClock) fx.prepare(view.renderer, view.camera, view.scene)
 const debug = new T.LineSegments(
   new T.BufferGeometry(),
   new T.LineBasicMaterial({
