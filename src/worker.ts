@@ -8,12 +8,17 @@ export type Hit = { point: V; preset: Preset }
 export interface Request {
   sites?: Site[]
   steps: number
+  partialPackets?: boolean
   hits: Hit[]
   integrity: boolean
   debug: boolean
   reuse?: ArrayBuffer
+  extra?: ArrayBuffer[]
 }
 export interface Snapshot {
+  final: boolean
+  span: number
+  packMs: number
   active: number
   detached: number
   ms: number
@@ -34,11 +39,23 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
     sim = new Simulation(sites)
     sleeping.clear()
   }
-  const start = performance.now()
+  let start = performance.now()
   for (const { point, preset: p } of data.hits)
     sim.blast(new V().copy(point), p.radius, p.power, p.damage, p.lift)
-  for (let i = 0; i < data.steps; i++) sim.step()
-  const ms = (performance.now() - start) / Math.max(1, data.steps)
+  // Do not withhold early poses for the entire catch-up batch. Only the
+  // final packet frees the request slot or transfers debug geometry.
+  let left = data.steps
+  do {
+    const span = data.partialPackets === false ? left : Math.min(left, 2)
+    for (let i = 0; i < span; i++) sim.step()
+    left -= span
+    const ms = (performance.now() - start) / Math.max(1, span)
+    publish(data, ms, span, left === 0)
+    start = performance.now()
+  } while (left)
+}
+function publish(data: Request, ms: number, span: number, final: boolean) {
+  const packing = performance.now()
   let active = 0
   // Sparse updates: [building, instance, utilization (-1 = detached), position, rotation]
   const length =
@@ -48,10 +65,12 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
       sim.debris.size,
     ) +
       1)
+  const reuse = data.reuse
+  data.reuse = data.extra?.pop()
   const changes =
-    data.reuse && data.reuse.byteLength >= 4 * length
-      ? new Float32Array(data.reuse)
-      : new Float32Array(length)
+    reuse && reuse.byteLength >= length * 4
+      ? new Float32Array(reuse)
+      : new Float32Array(Math.ceil(length / 4096) * 4096)
   let offset = 0
   for (const site of sim.active) {
     const index = sites.indexOf(site)
@@ -68,7 +87,13 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
         }
         const v = body.translation(),
           q = body.rotation()
-        changes.set([v.x, v.y, v.z, q.x, q.y, q.z, q.w], offset + 3)
+        changes[offset + 3] = v.x
+        changes[offset + 4] = v.y
+        changes[offset + 5] = v.z
+        changes[offset + 6] = q.x
+        changes[offset + 7] = q.y
+        changes[offset + 8] = q.z
+        changes[offset + 9] = q.w
       }
       changes[offset] = index
       changes[offset + 1] = i
@@ -78,13 +103,16 @@ self.onmessage = async ({ data }: MessageEvent<Request>) => {
   }
   const snapshot: Snapshot = {
     active,
+    final,
+    span,
+    packMs: performance.now() - packing,
     detached: sim.debris.size,
     ticks: sim.ticks,
     impacts: sim.impacts,
     ms,
     changes: changes.subarray(0, offset),
-    dust: sim.dust.splice(0),
+    dust: final ? sim.dust.splice(0) : [],
   }
-  if (data.debug) snapshot.lines = sim.world.debugRender().vertices
+  if (final && data.debug) snapshot.lines = sim.world.debugRender().vertices
   self.postMessage(snapshot, { transfer: [changes.buffer] })
 }

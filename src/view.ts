@@ -1,3 +1,4 @@
+import { horizon, sky, sunlight } from './sky'
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 export class View {
@@ -7,41 +8,18 @@ export class View {
   controls = new OrbitControls(this.camera, this.renderer.domElement)
   keys = new Set<string>()
   flying = false
-  sun = new T.DirectionalLight(0xffdeb0, 3.65)
+  sun = new T.DirectionalLight(0xffdfb7, 4.8)
   constructor(hit: (r: T.Raycaster) => void) {
     const { renderer, scene, controls, sun, camera } = this
     document.body.append(renderer.domElement)
     renderer.shadowMap.enabled = true
     renderer.shadowMap.autoUpdate = false
     renderer.shadowMap.type = T.PCFShadowMap
-    const sky = document.createElement('canvas')
-    sky.width = 1
-    sky.height = 256
-    const ctx = sky.getContext('2d')!
-    const gradient = ctx.createLinearGradient(0, 0, 0, 256)
-    gradient.addColorStop(0, '#8eb3d9')
-    gradient.addColorStop(0.46, '#ffe9cd')
-    gradient.addColorStop(0.5, '#cddce7')
-    gradient.addColorStop(1, '#cddce7')
-    ctx.fillStyle = gradient
-    ctx.fillRect(0, 0, 1, 256)
-    const skyMap = new T.CanvasTexture(sky)
-    skyMap.colorSpace = T.SRGBColorSpace
-    const dome = new T.Mesh(
-      new T.SphereGeometry(730, 32, 32),
-      new T.MeshBasicMaterial({
-        map: skyMap,
-        side: T.BackSide,
-        fog: false,
-        depthWrite: false,
-      }),
-    )
-    dome.renderOrder = -1
-    scene.add(dome)
-    scene.fog = new T.Fog(0xcddce7, 66, 330)
-    sun.position.set(-65, 82, 80)
+    scene.add(sky())
+    scene.fog = new T.Fog(horizon, 80, 385)
+    sun.position.copy(sunlight)
     sun.castShadow = true
-    sun.shadow.mapSize.set(1536, 1536)
+    sun.shadow.mapSize.set(2048, 2048)
     Object.assign(sun.shadow.camera, {
       left: -80,
       right: 80,
@@ -50,8 +28,9 @@ export class View {
       near: 0.5,
       far: 260,
     })
-    sun.shadow.normalBias = 0.05
-    scene.add(sun, new T.HemisphereLight(0xd7eaff, 0x989599, 1.26))
+    sun.shadow.normalBias = 0.038
+    sun.shadow.radius = 1.65
+    scene.add(sun, new T.HemisphereLight(0xc3dcff, 0x91857c, 1.14))
     const ground = new T.Mesh(
       new T.PlaneGeometry(1600, 1600),
       new T.MeshStandardMaterial({ color: 0x555964 }),
@@ -113,7 +92,7 @@ export class View {
   home() {
     this.sun.target.position.set(0, 0, 0)
     this.sun.target.updateMatrixWorld()
-    this.sun.position.set(-65, 82, 80)
+    this.sun.position.copy(sunlight)
     this.controls.reset()
     this.camera.position.set(53, 60, 91)
     this.controls.target.set(0, 29, 0)
@@ -141,7 +120,7 @@ export class View {
     ) {
       this.sun.target.position.set(x, 0, z)
       this.sun.target.updateMatrixWorld()
-      this.sun.position.set(x - 65, 82, z + 80)
+      this.sun.position.copy(sunlight).add(this.sun.target.position)
       this.renderer.shadowMap.needsUpdate = true
     }
     if (!this.flying) return

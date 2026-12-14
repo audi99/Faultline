@@ -51,7 +51,10 @@
       <div>Active bodies <b id="active">0</b></div>
       <div>Detached <b id="detached">0</b></div>
       <div>Components <b id="total">—</b></div>
-      <div>Physics <b id="ms">—</b></div>
+      <div>Physics ticks <b id="ups">—</b></div>
+      <div>Snapshots <b id="snapshots">—</b></div>
+      <div>Effective speed <b id="effective">—</b></div>
+      <div>Physics step <b id="ms">—</b></div>
     </div>
     <footer>
       <div class="hint">
@@ -79,6 +82,9 @@
         </button>
       </div>
     </footer>
+    <button id="recording" class="surface" hidden>
+      ● Recording · P to save
+    </button>
     <div class="surface popup" hidden id="options">
       <h2>Settings</h2>
       <label
@@ -91,9 +97,14 @@
       <label>Physics debug<input type="checkbox" id="debug" /></label>
       <label>Statistics<input type="checkbox" id="metrics" checked /></label>
       <label>Camera shake<input type="checkbox" id="shake" checked /></label>
+      <button id="record">Record 30 s · P</button>
     </div>
     <div class="surface popup" hidden id="guide">
       <h2>Controls</h2>
+      <p>
+        Press P to record 30 seconds of performance data. Press P again to
+        download the JSON report early.
+      </p>
       <p>
         Click a building or street to detonate the selected effect. Drag to
         rotate, scroll to zoom, right-drag to pan.

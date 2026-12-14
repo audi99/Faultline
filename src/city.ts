@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { surfaces } from './surfaces'
 import type { Site } from './structure'
 export function random(seed: number) {
   return () => {
@@ -79,6 +80,33 @@ function street() {
   mesh.receiveShadow = true
   return mesh
 }
+// Leaf clusters share a single material and the original low-poly hulls.
+function canopy() {
+  const material = new T.MeshStandardMaterial()
+  material.onBeforeCompile = (s) => {
+    s.uniforms.grain = surfaces.weatherMap
+    s.vertexShader =
+      'varying vec3 crown;\n' +
+      s.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      #include <begin_vertex>
+      crown=position;
+    `,
+      )
+    s.fragmentShader =
+      'varying vec3 crown; uniform sampler2D grain;\n' +
+      s.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+      #include <color_fragment>
+      vec4 leaf=texture2D(grain,crown.xy*.82+crown.z*vec2(.45,.28));
+      diffuseColor.rgb*=.72+.34*crown.y+.68*(leaf.b-.5)+.53*(leaf.a-.5);
+    `,
+      )
+  }
+  return material
+}
 export function streets() {
   const group = new T.Group()
   group.add(street())
@@ -91,7 +119,7 @@ export function streets() {
   )
   const leaves = new T.InstancedMesh(
     new T.IcosahedronGeometry(1, 0),
-    new T.MeshStandardMaterial({ flatShading: true }),
+    canopy(),
     10000,
   )
   boxes.count = leaves.count = 0
@@ -147,7 +175,7 @@ export function streets() {
               0.85 + rand() * 0.66,
               1.3,
               1.22,
-              [0x545e2b, 0x728338, 0x465530, 0x767a39][Math.floor(rand() * 4)],
+              [0x576636, 0x829146, 0x465b38, 0x89954d][Math.floor(rand() * 4)],
               leaves,
             )
         }
@@ -161,6 +189,11 @@ export function streets() {
             place(t, 14.6, 0.53, 4, 0.86, 1.74, c)
             place(t, 14.6, 1.17, 2.57, 0.55, 1.56, 0x273441)
             place(t, 14.6, 1.49, 2.17, 0.11, 1.55, c)
+            place(t, 14.6, 1.2, 0.13, 0.54, 1.58, c)
+            for (const k of [-1, 1]) {
+              place(t + 1.99, 14.6 + 0.59 * k, 0.79, 0.08, 0.17, 0.39, 0xf7ead0)
+              place(t - 1.99, 14.6 + 0.59 * k, 0.79, 0.08, 0.15, 0.38, 0xbc3221)
+            }
             for (const s of [-1, 1])
               place(t + 1.27 * s, 14.6, 0.32, 0.66, 0.56, 1.81, 0x1c1d22)
           }

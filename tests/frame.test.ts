@@ -53,3 +53,26 @@ test('sleeping rubble wakes and moves when hit again', () => {
   assert.ok(!piece.isSleeping() && piece.linvel().x < -1)
   sim.dispose()
 })
+
+test('a moving body activates the neighbouring cell once and keeps its part IDs', () => {
+  const neighbour = { ...site, x: 36 }
+  const sim = new Simulation([site, neighbour])
+  try {
+    assert.equal(sim.sites.size, 0)
+    sim.activate(site)
+    const glass = sim.sites.get(site)!.find((p) => p.kind === 'glass')!
+    sim.release(glass, new V(55, 0, 0))
+    const body = sim.debris.get(glass)!
+    body.setTranslation({ x: 16, y: 12, z: 0 }, true)
+    for (let i = 0; i < 8; i++) sim.step()
+    const parts = sim.sites.get(neighbour)!
+    assert.ok(parts.length > 0)
+    sim.activate(neighbour)
+    assert.equal(sim.sites.get(neighbour), parts)
+    assert.equal(sim.sites.size, 2)
+    sim.blast(new V(36, 10, 7.5), 6)
+    assert.ok(parts.some((p) => p.broken))
+  } finally {
+    sim.dispose()
+  }
+})

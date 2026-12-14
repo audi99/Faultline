@@ -5,10 +5,13 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "tsx --test tests/*.test.ts",
+    "test": "tsx --test tests/*.test.ts tests/*.test.mjs",
     "smoke": "node tests/browser.mjs",
     "preview": "vite preview",
-    "benchmark": "tsx tests/benchmark.ts"
+    "benchmark": "tsx tests/benchmark.ts",
+    "benchmark:cadence": "node tests/cadence.mjs",
+    "benchmark:render": "node tests/render-profile.mjs",
+    "profile:gpu": "node tests/profile.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
